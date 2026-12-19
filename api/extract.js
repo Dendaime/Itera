@@ -27,26 +27,27 @@ module.exports = async function handler(req, res) {
     sourceType = "maps";
   }
 
+  // Timeout corto (2s) para no colgar la función de Vercel si TripAdvisor/IG/TikTok bloquean el bot
   let resolvedUrl = isUrl ? trimmed : "";
   let pageContext = "";
 
-  if (isUrl) {
+  if (isUrl && !lower.includes("tripadvisor.")) {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
+      const timeout = setTimeout(() => controller.abort(), 2000);
       const response = await fetch(trimmed, {
         method: "GET",
         redirect: "follow",
         signal: controller.signal,
         headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; IteraBot/1.0; +https://vercel.com)",
-          Accept: "text/html,application/xhtml+xml",
+          "User-Agent": "Mozilla/5.0 (compatible; IteraBot/1.0)",
+          Accept: "text/html",
         },
       });
       clearTimeout(timeout);
       resolvedUrl = response.url || trimmed;
 
-      const html = (await response.text()).slice(0, 60000);
+      const html = (await response.text()).slice(0, 40000);
       const getMeta = (prop) => {
         const re = new RegExp(
           `<meta[^>]+(?:property|name)=["']${prop}["'][^>]+content=["']([^"']+)["']`,
@@ -79,7 +80,7 @@ Entrada del usuario: ${trimmed}
 Tipo detectado: ${sourceType}
 URL final resuelta: ${resolvedUrl || "N/A"}
 Metadatos públicos extraídos:
-${pageContext || "(Sin metadatos disponibles; inferí lo mejor posible desde el texto o la URL.)"}
+${pageContext || "(Sin metadatos; extraé el nombre del lugar directamente desde el texto o los slugs de la URL.)"}
 
 Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin markdown ni texto extra):
 {
@@ -90,16 +91,19 @@ Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin m
   "suggestedTime": "HH:MM en formato 24h (ej. 10:00, 13:00, 17:30, 21:00)"
 }`;
 
-  const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
+  const modelsToTry = ["gemini-2.0-flash", "gemini-1.5-flash"];
   let lastError = "";
 
   for (const model of modelsToTry) {
     try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
       const geminiRes = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
@@ -109,11 +113,11 @@ Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin m
           }),
         }
       );
+      clearTimeout(timeout);
 
       if (!geminiRes.ok) {
         const errJson = await geminiRes.json().catch(() => ({}));
-        lastError =
-          errJson?.error?.message || `HTTP ${geminiRes.status} en ${model}`;
+        lastError = errJson?.error?.message || `HTTP ${geminiRes.status} en ${model}`;
         continue;
       }
 

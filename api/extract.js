@@ -19,7 +19,11 @@ module.exports = async function handler(req, res) {
   const lower = trimmed.toLowerCase();
   if (lower.includes("instagram.com") || lower.includes("instagr.am")) sourceType = "instagram";
   else if (lower.includes("tiktok.com")) sourceType = "tiktok";
-  else if (lower.includes("google.com/maps") || lower.includes("maps.app.goo.gl") || lower.includes("goo.gl/maps")) {
+  else if (
+    lower.includes("google.com/maps") ||
+    lower.includes("maps.app.goo.gl") ||
+    lower.includes("goo.gl/maps")
+  ) {
     sourceType = "maps";
   }
 
@@ -86,51 +90,60 @@ Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin m
   "suggestedTime": "HH:MM en formato 24h (ej. 10:00, 13:00, 17:30, 21:00)"
 }`;
 
-  try {
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.2,
-          },
-        }),
+  const modelsToTry = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"];
+  let lastError = "";
+
+  for (const model of modelsToTry) {
+    try {
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.2,
+            },
+          }),
+        }
+      );
+
+      if (!geminiRes.ok) {
+        const errJson = await geminiRes.json().catch(() => ({}));
+        lastError =
+          errJson?.error?.message || `HTTP ${geminiRes.status} en ${model}`;
+        continue;
       }
-    );
 
-    if (!geminiRes.ok) {
-      const errTxt = await geminiRes.text();
-      return res.status(502).json({ error: "Error en Gemini API", detail: errTxt });
+      const data = await geminiRes.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+      const parsed = JSON.parse(rawText);
+
+      const mapsUrl =
+        sourceType === "maps" && isUrl
+          ? resolvedUrl
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+              parsed.mapsQuery || `${parsed.title || trimmed} ${planTitle}`
+            )}`;
+
+      return res.status(200).json({
+        sourceType,
+        title: parsed.title || trimmed,
+        category: parsed.category || "Lugar",
+        note: parsed.note || "Agregado al itinerario con Itera IA.",
+        originalUrl: isUrl ? trimmed : "",
+        mapsUrl,
+        time: /^\d{2}:\d{2}$/.test(parsed.suggestedTime || "") ? parsed.suggestedTime : "10:00",
+        modelUsed: model,
+      });
+    } catch (err) {
+      lastError = err.message || String(err);
     }
-
-    const data = await geminiRes.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-    const parsed = JSON.parse(rawText);
-
-    const mapsUrl =
-      sourceType === "maps" && isUrl
-        ? resolvedUrl
-        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-            parsed.mapsQuery || `${parsed.title || trimmed} ${planTitle}`
-          )}`;
-
-    return res.status(200).json({
-      sourceType,
-      title: parsed.title || trimmed,
-      category: parsed.category || "Lugar",
-      note: parsed.note || "Agregado al itinerario con Itera IA.",
-      originalUrl: isUrl ? trimmed : "",
-      mapsUrl,
-      time: /^\d{2}:\d{2}$/.test(parsed.suggestedTime || "") ? parsed.suggestedTime : "10:00",
-    });
-  } catch (err) {
-    return res.status(500).json({
-      error: "No se pudo procesar con IA.",
-      detail: err.message || String(err),
-    });
   }
+
+  return res.status(502).json({
+    error: lastError || "Error en Gemini API",
+  });
 };

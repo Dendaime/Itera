@@ -1,8 +1,7 @@
 const STORAGE_KEY = "itera_plans_v1";
 const USER_KEY = "itera_user_v1";
 
-// Pegá acá tu OAuth Client ID de Google Cloud Console para activar el botón real
-const GOOGLE_CLIENT_ID = "";
+const GOOGLE_CLIENT_ID = "121028834319-6hb6829th8bb1s827n4d4gofobdjvute.apps.googleusercontent.com";
 
 const $ = (id) => document.getElementById(id);
 

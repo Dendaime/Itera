@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Itera — Itinerarios colaborativos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" class="brand" id="goHomeBtn" aria-label="Volver a inicio">
+        <span class="brand-mark">I</span>
+        <span class="brand-name">Itera</span>
+      </button>
+      <div class="topbar-actions" id="topbarActions">
+        <button type="button" class="btn btn-ghost" id="inviteHeaderBtn" hidden>Invitar</button>
+        <button type="button" class="btn btn-primary" id="newPlanTopBtn">+ Crear nuevo plan</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- VISTA 1: INICIO / LISTA DE PLANES -->
+    <section id="homeView">
+      <div class="hero">
+        <p class="eyebrow">Itinerarios simples y colaborativos</p>
+        <h1>Tus próximos viajes, ordenados en un solo lugar.</h1>
+        <p class="hero-sub">
+          Pegá enlaces de Instagram, TikTok o Google Maps. Itera los organiza en una línea de tiempo clara para compartir con quien viajás.
+        </p>
+        <div class="hero-cta">
+          <button type="button" class="btn btn-primary btn-lg" id="newPlanHeroBtn">+ Crear nuevo plan</button>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>Tus planes</h2>
+        <span class="muted" id="plansCount">0 planes</span>
+      </div>
+
+      <div class="plans-grid" id="plansGrid"></div>
+      <div class="empty-card" id="plansEmpty" hidden>
+        <p>Todavía no tenés ningún plan creado.</p>
+        <button type="button" class="btn btn-primary" id="newPlanEmptyBtn">+ Crear nuevo plan</button>
+      </div>
+    </section>
+
+    <!-- VISTA 2: DETALLE DE UN PLAN -->
+    <section id="planView" hidden>
+      <div class="plan-header">
+        <div>
+          <button type="button" class="link-back" id="backToPlansBtn">← Todos los planes</button>
+          <h1 id="planTitle">Nombre del viaje</h1>
+          <div class="plan-meta" id="planMeta"></div>
+        </div>
+        <div class="plan-header-actions">
+          <button type="button" class="btn btn-secondary" id="inviteBtn">Invitar personas</button>
+          <button type="button" class="btn btn-danger-ghost" id="deletePlanBtn" title="Eliminar plan">Eliminar</button>
+        </div>
+      </div>
+
+      <!-- BARRA ÚNICA DE CAPTURA -->
+      <form class="capture-card" id="captureForm">
+        <div class="capture-row">
+          <input
+            type="text"
+            id="linkInput"
+            placeholder="Pegá un link de Instagram, TikTok, Google Maps o escribí un lugar…"
+            autocomplete="off"
+            required
+          />
+          <button type="submit" class="btn btn-primary" id="addLinkBtn">Agregar con IA</button>
+        </div>
+        <div class="capture-hint">
+          <span>Detecta automáticamente Reels, TikToks y enlaces de Maps</span>
+          <span class="capture-divider">·</span>
+          <select id="captureDaySelect" aria-label="Asignar a día">
+            <option value="">Guardar en Ideas sin fecha</option>
+          </select>
+        </div>
+      </form>
+
+      <!-- BANDEJA DE IDEAS SIN FECHA -->
+      <div class="inbox-wrap" id="inboxWrap">
+        <div class="section-head">
+          <h2>Ideas sin fecha <span class="count-pill" id="inboxCount">0</span></h2>
+          <span class="muted">Asignalas a un día para verlas en la línea de tiempo</span>
+        </div>
+        <div class="inbox-grid" id="inboxGrid"></div>
+      </div>
+
+      <!-- LÍNEA DE TIEMPO POR DÍAS -->
+      <div class="timeline-wrap">
+        <div class="section-head">
+          <h2>Línea de tiempo</h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="addDayBtn">+ Agregar día</button>
+        </div>
+        <div class="timeline-days" id="timelineDays"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: CREAR NUEVO PLAN -->
+  <div class="modal-backdrop" id="newPlanModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="newPlanModalTitle">
+      <div class="modal-head">
+        <h2 id="newPlanModalTitle">Crear nuevo plan</h2>
+        <button type="button" class="icon-btn" data-close="newPlanModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="newPlanForm" class="modal-form">
+        <label>
+          Nombre del viaje o destino
+          <input type="text" id="planNameInput" placeholder="Ej. Bariloche en invierno" required maxlength="80" />
+        </label>
+        <div class="form-row-2">
+          <label>
+            Fecha de inicio
+            <input type="date" id="planStartInput" required />
+          </label>
+          <label>
+            Cantidad de días
+            <input type="number" id="planDaysInput" min="1" max="30" value="4" required />
+          </label>
+        </div>
+        <label>
+          Invitar por correo (opcional, separados por coma)
+          <input type="text" id="planInvitesInput" placeholder="ana@email.com, lucas@email.com" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="newPlanModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Crear plan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: INVITAR PERSONAS -->
+  <div class="modal-backdrop" id="inviteModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
+      <div class="modal-head">
+        <h2 id="inviteModalTitle">Invitar al plan</h2>
+        <button type="button" class="icon-btn" data-close="inviteModal" aria-label="Cerrar">✕</button>
+      </div>
+      <p class="muted" style="margin-top:0">
+        Compartí este enlace para que otras personas puedan sumar lugares de Instagram, TikTok o Google Maps.
+      </p>
+      <div class="copy-row">
+        <input type="text" id="inviteLinkInput" readonly />
+        <button type="button" class="btn btn-primary" id="copyInviteBtn">Copiar</button>
+      </div>
+      <p class="small-note" id="inviteNote">
+        Nota: esta primera versión guarda los datos en tu navegador. En el próximo paso conectamos Supabase para colaboración en tiempo real.
+      </p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

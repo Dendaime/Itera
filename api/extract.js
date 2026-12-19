@@ -27,7 +27,7 @@ module.exports = async function handler(req, res) {
     sourceType = "maps";
   }
 
-  // Timeout corto (2s) para no colgar la función de Vercel si TripAdvisor/IG/TikTok bloquean el bot
+  // Timeout corto (2s) para no colgar Vercel si el sitio bloquea bots
   let resolvedUrl = isUrl ? trimmed : "";
   let pageContext = "";
 
@@ -73,6 +73,36 @@ module.exports = async function handler(req, res) {
     }
   }
 
+  // 1) Preguntar dinámicamente a Gemini qué modelos tiene disponibles esta API key
+  let selectedModel = null;
+  try {
+    const listRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`
+    );
+    if (!listRes.ok) {
+      const errJson = await listRes.json().catch(() => ({}));
+      return res.status(502).json({
+        error: errJson?.error?.message || `ListModels HTTP ${listRes.status}`,
+      });
+    }
+    const listData = await listRes.json();
+    const usable = (listData.models || []).filter((m) =>
+      (m.supportedGenerationMethods || []).includes("generateContent")
+    );
+    // Priorizar cualquier modelo flash, sino el primero disponible
+    const flash =
+      usable.find((m) => m.name.includes("2.5-flash") && !m.name.includes("preview")) ||
+      usable.find((m) => m.name.includes("flash")) ||
+      usable[0];
+
+    if (!flash) {
+      return res.status(502).json({ error: "No hay modelos generateContent disponibles para esta API key." });
+    }
+    selectedModel = flash.name; // ya incluye el prefijo "models/"
+  } catch (err) {
+    return res.status(502).json({ error: `Error al listar modelos: ${err.message || err}` });
+  }
+
   const prompt = `Sos el asistente de extracción de lugares de la app de viajes "Itera".
 Analizá la siguiente entrada para el viaje "${planTitle}".
 
@@ -91,63 +121,53 @@ Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin m
   "suggestedTime": "HH:MM en formato 24h (ej. 10:00, 13:00, 17:30, 21:00)"
 }`;
 
-  const modelsToTry = ["gemini-2.0-flash", "gemini-1.5-flash"];
-  let lastError = "";
-
-  for (const model of modelsToTry) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          signal: controller.signal,
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseMimeType: "application/json",
-              temperature: 0.2,
-            },
-          }),
-        }
-      );
-      clearTimeout(timeout);
-
-      if (!geminiRes.ok) {
-        const errJson = await geminiRes.json().catch(() => ({}));
-        lastError = errJson?.error?.message || `HTTP ${geminiRes.status} en ${model}`;
-        continue;
+  try {
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/${selectedModel}:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.2,
+          },
+        }),
       }
+    );
 
-      const data = await geminiRes.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-      const parsed = JSON.parse(rawText);
-
-      const mapsUrl =
-        sourceType === "maps" && isUrl
-          ? resolvedUrl
-          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-              parsed.mapsQuery || `${parsed.title || trimmed} ${planTitle}`
-            )}`;
-
-      return res.status(200).json({
-        sourceType,
-        title: parsed.title || trimmed,
-        category: parsed.category || "Lugar",
-        note: parsed.note || "Agregado al itinerario con Itera IA.",
-        originalUrl: isUrl ? trimmed : "",
-        mapsUrl,
-        time: /^\d{2}:\d{2}$/.test(parsed.suggestedTime || "") ? parsed.suggestedTime : "10:00",
-        modelUsed: model,
+    if (!geminiRes.ok) {
+      const errJson = await geminiRes.json().catch(() => ({}));
+      return res.status(502).json({
+        error: errJson?.error?.message || `HTTP ${geminiRes.status} en ${selectedModel}`,
       });
-    } catch (err) {
-      lastError = err.message || String(err);
     }
-  }
 
-  return res.status(502).json({
-    error: lastError || "Error en Gemini API",
-  });
+    const data = await geminiRes.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+    const parsed = JSON.parse(rawText);
+
+    const mapsUrl =
+      sourceType === "maps" && isUrl
+        ? resolvedUrl
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            parsed.mapsQuery || `${parsed.title || trimmed} ${planTitle}`
+          )}`;
+
+    return res.status(200).json({
+      sourceType,
+      title: parsed.title || trimmed,
+      category: parsed.category || "Lugar",
+      note: parsed.note || "Agregado al itinerario con Itera IA.",
+      originalUrl: isUrl ? trimmed : "",
+      mapsUrl,
+      time: /^\d{2}:\d{2}$/.test(parsed.suggestedTime || "") ? parsed.suggestedTime : "10:00",
+      modelUsed: selectedModel,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      error: err.message || String(err),
+    });
+  }
 };

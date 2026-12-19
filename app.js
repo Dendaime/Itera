@@ -1,10 +1,91 @@
 const STORAGE_KEY = "itera_plans_v1";
+const USER_KEY = "itera_user_v1";
+
+// Pegá acá tu OAuth Client ID de Google Cloud Console para activar el botón real
+const GOOGLE_CLIENT_ID = "";
 
 const $ = (id) => document.getElementById(id);
 
 let plans = loadPlans();
+let currentUser = loadUser();
 let activePlanId = null;
+let draggedItemId = null;
 let toastTimer = null;
+
+function loadUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveUser(user) {
+  currentUser = user;
+  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+  else localStorage.removeItem(USER_KEY);
+  renderUserHeader();
+}
+
+function renderUserHeader() {
+  const chip = $("userChip");
+  const loginBtn = $("googleLoginBtn");
+  if (currentUser) {
+    chip.hidden = false;
+    loginBtn.hidden = true;
+    $("userName").textContent = currentUser.name || currentUser.email;
+    $("userAvatar").src = currentUser.picture || "";
+    $("userAvatar").hidden = !currentUser.picture;
+  } else {
+    chip.hidden = true;
+    loginBtn.hidden = false;
+  }
+}
+
+function decodeJwtPayload(token) {
+  const part = token.split(".")[1] || "";
+  const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(decodeURIComponent(escape(atob(base64))));
+}
+
+function openGoogleAuthModal() {
+  openModal("authModal");
+  const container = $("googleBtnContainer");
+  const note = $("authSetupNote");
+  container.innerHTML = "";
+
+  if (!GOOGLE_CLIENT_ID || !window.google?.accounts?.id) {
+    note.hidden = false;
+    return;
+  }
+
+  note.hidden = true;
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: (response) => {
+      try {
+        const data = decodeJwtPayload(response.credential);
+        saveUser({
+          name: data.given_name || data.name,
+          email: data.email,
+          picture: data.picture,
+        });
+        closeModal("authModal");
+        showToast(`Hola, ${data.given_name || data.email}`);
+      } catch {
+        showToast("No se pudo iniciar sesión con Google");
+      }
+    },
+  });
+  window.google.accounts.id.renderButton(container, {
+    theme: "outline",
+    size: "large",
+    shape: "pill",
+    text: "continue_with",
+    locale: "es",
+  });
+}
 
 function loadPlans() {
   try {
@@ -116,45 +197,17 @@ function buildSimulatedAiItem(rawInput, planTitle, day) {
   const trimmed = rawInput.trim();
   const isUrl = /^https?:\/\//i.test(trimmed);
   const sourceType = detectSource(trimmed);
-
-  let title = trimmed;
-  let note = "Agregado manualmente al itinerario.";
-  let category = "Lugar";
-  let mapsQuery = `${trimmed} ${planTitle}`;
-
-  if (isUrl) {
-    if (sourceType === "instagram") {
-      title = "Lugar extraído de Reel / Post";
-      note = "Listo para procesar con IA (Gemini) al conectar el backend.";
-      category = "Instagram";
-      mapsQuery = planTitle;
-    } else if (sourceType === "tiktok") {
-      title = "Lugar extraído de TikTok";
-      note = "Listo para procesar con IA (Gemini) al conectar el backend.";
-      category = "TikTok";
-      mapsQuery = planTitle;
-    } else if (sourceType === "maps") {
-      title = "Ubicación de Google Maps";
-      note = "Enlace guardado directo para abrir en el mapa.";
-      category = "Mapa";
-    } else {
-      title = "Enlace guardado";
-      note = trimmed;
-      category = "Enlace";
-    }
-  }
-
   return {
     id: "item-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
     sourceType,
-    title,
-    category,
-    note,
+    title: isUrl ? "Enlace guardado" : trimmed,
+    category: isUrl ? "Enlace" : "Lugar",
+    note: isUrl ? trimmed : "Agregado manualmente al itinerario.",
     originalUrl: isUrl ? trimmed : "",
     mapsUrl:
       sourceType === "maps" && isUrl
         ? trimmed
-        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`,
+        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${trimmed} ${planTitle}`)}`,
     day: day ? Number(day) : null,
     time: "10:00",
   };
@@ -213,6 +266,50 @@ function openPlan(id) {
   renderPlan();
 }
 
+function moveItemToDay(plan, itemId, targetDayRaw) {
+  const item = plan.items.find((x) => x.id === itemId);
+  if (!item) return;
+  const nextDay = targetDayRaw === "" || targetDayRaw === null ? null : Number(targetDayRaw);
+  if (item.day === nextDay) return;
+  item.day = nextDay;
+  savePlans();
+  renderPlan();
+  showToast(nextDay ? `Movido al Día ${nextDay}` : "Movido a Ideas sin fecha");
+}
+
+function bindDragAndDrop(plan) {
+  document.querySelectorAll(".item-card[data-item-id]").forEach((card) => {
+    card.addEventListener("dragstart", (e) => {
+      draggedItemId = card.dataset.itemId;
+      card.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", draggedItemId);
+    });
+    card.addEventListener("dragend", () => {
+      draggedItemId = null;
+      card.classList.remove("dragging");
+      document.querySelectorAll(".drop-zone").forEach((z) => z.classList.remove("drag-over"));
+    });
+  });
+
+  document.querySelectorAll(".drop-zone").forEach((zone) => {
+    zone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      zone.classList.add("drag-over");
+    });
+    zone.addEventListener("dragleave", () => {
+      zone.classList.remove("drag-over");
+    });
+    zone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      zone.classList.remove("drag-over");
+      const id = draggedItemId || e.dataTransfer.getData("text/plain");
+      if (!id) return;
+      moveItemToDay(plan, id, zone.dataset.dropDay);
+    });
+  });
+}
+
 function renderPlan() {
   const plan = getActivePlan();
   if (!plan) return renderHome();
@@ -238,8 +335,10 @@ function renderPlan() {
 
   const inboxItems = plan.items.filter((it) => it.day === null);
   $("inboxCount").textContent = inboxItems.length;
-  $("inboxWrap").hidden = inboxItems.length === 0;
-  $("inboxGrid").innerHTML = inboxItems.map((it) => renderItemCard(it, plan)).join("");
+  $("inboxWrap").hidden = false;
+  $("inboxGrid").innerHTML = inboxItems.length
+    ? inboxItems.map((it) => renderItemCard(it, plan)).join("")
+    : `<div class="day-empty">Sin ideas sueltas. Arrastrá una tarjeta acá si querés quitarla de un día.</div>`;
 
   const daysHtml = Array.from({ length: plan.daysCount }, (_, i) => {
     const dayNum = i + 1;
@@ -248,7 +347,7 @@ function renderPlan() {
       .sort((a, b) => (a.time || "23:59").localeCompare(b.time || "23:59"));
 
     return `
-      <div class="day-block">
+      <div class="day-block drop-zone" data-drop-day="${dayNum}">
         <div class="day-head">
           <span class="day-title">Día ${dayNum}</span>
           <span class="day-date">${formatDate(plan.startDate, i)}</span>
@@ -257,7 +356,7 @@ function renderPlan() {
           ${
             dayItems.length
               ? dayItems.map((it) => renderItemCard(it, plan)).join("")
-              : `<div class="day-empty">Sin actividades todavía. Asigná una idea o pegá un link arriba.</div>`
+              : `<div class="day-empty">Arrastrá una tarjeta hasta acá para sumarla al Día ${dayNum}.</div>`
           }
         </div>
       </div>
@@ -268,12 +367,7 @@ function renderPlan() {
 
   document.querySelectorAll("[data-move-item]").forEach((sel) => {
     sel.addEventListener("change", () => {
-      const item = plan.items.find((x) => x.id === sel.dataset.moveItem);
-      if (!item) return;
-      item.day = sel.value ? Number(sel.value) : null;
-      savePlans();
-      renderPlan();
-      showToast(item.day ? `Movido al Día ${item.day}` : "Movido a Ideas sin fecha");
+      moveItemToDay(plan, sel.dataset.moveItem, sel.value);
     });
   });
 
@@ -295,6 +389,8 @@ function renderPlan() {
       showToast("Lugar eliminado");
     });
   });
+
+  bindDragAndDrop(plan);
 }
 
 function renderItemCard(it, plan) {
@@ -306,9 +402,10 @@ function renderItemCard(it, plan) {
     }).join("");
 
   return `
-    <article class="item-card">
+    <article class="item-card" draggable="true" data-item-id="${escapeHtml(it.id)}">
       <div class="item-top">
         <div class="item-badges">
+          <span class="drag-handle" title="Arrastrar para mover">⋮⋮</span>
           <span class="badge badge-sage">${escapeHtml(sourceLabel(it.sourceType))}</span>
           <span class="badge">${escapeHtml(it.category || "Lugar")}</span>
         </div>
@@ -355,6 +452,12 @@ document.querySelectorAll(".modal-backdrop").forEach((bd) => {
   });
 });
 
+$("googleLoginBtn").addEventListener("click", openGoogleAuthModal);
+$("logoutBtn").addEventListener("click", () => {
+  saveUser(null);
+  showToast("Sesión cerrada");
+});
+
 ["newPlanTopBtn", "newPlanHeroBtn", "newPlanEmptyBtn"].forEach((id) => {
   $(id).addEventListener("click", () => {
     $("planStartInput").value = getFutureDate(7);
@@ -370,7 +473,7 @@ $("newPlanForm").addEventListener("submit", (e) => {
   const daysCount = Math.max(1, Math.min(30, Number($("planDaysInput").value) || 3));
   const rawInvites = $("planInvitesInput").value.trim();
 
-  const members = ["Vos"];
+  const members = [currentUser?.email || "Vos"];
   if (rawInvites) {
     rawInvites
       .split(",")
@@ -400,7 +503,6 @@ $("newPlanForm").addEventListener("submit", (e) => {
 $("goHomeBtn").addEventListener("click", renderHome);
 $("backToPlansBtn").addEventListener("click", renderHome);
 
-// Captura de links con IA real (/api/extract) + diagnóstico claro si falla
 $("captureForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const plan = getActivePlan();
@@ -424,14 +526,11 @@ $("captureForm").addEventListener("submit", async (e) => {
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      const reason = errBody.error || `HTTP ${res.status}`;
-      console.error("Error /api/extract:", res.status, errBody);
-      throw new Error(reason);
+      throw new Error(errBody.error || `HTTP ${res.status}`);
     }
 
     const itemData = await res.json();
-
-    const item = {
+    plan.items.push({
       id: "item-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
       sourceType: itemData.sourceType || detectSource(val),
       title: itemData.title || val,
@@ -441,16 +540,14 @@ $("captureForm").addEventListener("submit", async (e) => {
       mapsUrl: itemData.mapsUrl,
       day: dayVal ? Number(dayVal) : null,
       time: itemData.time || "10:00",
-    };
+    });
 
-    plan.items.push(item);
     savePlans();
     $("linkInput").value = "";
     renderPlan();
     showToast(dayVal ? `Agregado al Día ${dayVal}` : "Agregado a Ideas sin fecha");
   } catch (err) {
-    const item = buildSimulatedAiItem(val, plan.title, dayVal);
-    plan.items.push(item);
+    plan.items.push(buildSimulatedAiItem(val, plan.title, dayVal));
     savePlans();
     $("linkInput").value = "";
     renderPlan();
@@ -479,16 +576,40 @@ $("deletePlanBtn").addEventListener("click", () => {
   showToast("Plan eliminado");
 });
 
+function renderMembersList(plan) {
+  $("membersList").innerHTML = (plan.members || [])
+    .map((m) => `<span class="member-pill">${escapeHtml(m)}</span>`)
+    .join("");
+}
+
 function openInviteModal() {
   const plan = getActivePlan();
   if (!plan) return;
-  const url = `${location.origin}${location.pathname}?invite=${plan.inviteCode}`;
-  $("inviteLinkInput").value = url;
+  renderMembersList(plan);
+  $("inviteLinkInput").value = `${location.origin}${location.pathname}?invite=${plan.inviteCode}`;
   openModal("inviteModal");
 }
 
 $("inviteBtn").addEventListener("click", openInviteModal);
 $("inviteHeaderBtn").addEventListener("click", openInviteModal);
+
+$("inviteEmailForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const plan = getActivePlan();
+  if (!plan) return;
+  const email = $("inviteEmailInput").value.trim().toLowerCase();
+  if (!email) return;
+  if (!plan.members.includes(email)) {
+    plan.members.push(email);
+    savePlans();
+    renderMembersList(plan);
+    renderPlan();
+    showToast(`Invitado ${email}`);
+  } else {
+    showToast("Ese correo ya está en el plan");
+  }
+  $("inviteEmailInput").value = "";
+});
 
 $("copyInviteBtn").addEventListener("click", async () => {
   const val = $("inviteLinkInput").value;
@@ -501,4 +622,5 @@ $("copyInviteBtn").addEventListener("click", async () => {
   }
 });
 
+renderUserHeader();
 renderHome();

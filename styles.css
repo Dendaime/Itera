@@ -52,6 +52,7 @@ h1, h2, .brand-name {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .brand {
@@ -87,6 +88,31 @@ h1, h2, .brand-name {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.user-chip[hidden] {
+  display: none;
+}
+
+.user-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--sage-soft);
 }
 
 .container {
@@ -95,7 +121,6 @@ h1, h2, .brand-name {
   padding: 36px 20px 80px;
 }
 
-/* Botones */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -165,10 +190,10 @@ h1, h2, .brand-name {
 .icon-btn {
   background: transparent;
   border: 0;
-  font-size: 18px;
+  font-size: 16px;
   color: var(--muted);
   cursor: pointer;
-  padding: 4px 8px;
+  padding: 4px 7px;
   border-radius: 8px;
 }
 
@@ -177,7 +202,6 @@ h1, h2, .brand-name {
   color: var(--text);
 }
 
-/* Hero */
 .hero {
   text-align: center;
   max-width: 640px;
@@ -239,7 +263,6 @@ h1, h2, .brand-name {
   border-radius: 99px;
 }
 
-/* Grid de planes */
 .plans-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
@@ -295,7 +318,6 @@ h1, h2, .brand-name {
   color: var(--muted);
 }
 
-/* Vista Plan */
 .link-back {
   background: none;
   border: 0;
@@ -334,7 +356,6 @@ h1, h2, .brand-name {
   gap: 8px;
 }
 
-/* Captura */
 .capture-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -384,9 +405,12 @@ h1, h2, .brand-name {
   background: var(--bg);
 }
 
-/* Bandeja de ideas */
 .inbox-wrap {
   margin-bottom: 36px;
+  padding: 14px;
+  border-radius: var(--radius);
+  border: 2px dashed transparent;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .inbox-grid {
@@ -395,7 +419,6 @@ h1, h2, .brand-name {
   gap: 12px;
 }
 
-/* Línea de tiempo */
 .timeline-days {
   display: grid;
   gap: 24px;
@@ -403,19 +426,26 @@ h1, h2, .brand-name {
 
 .day-block {
   border-left: 2px solid var(--sage-border);
-  padding-left: 20px;
+  padding: 6px 12px 12px 20px;
+  border-radius: 0 var(--radius) var(--radius) 0;
   position: relative;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .day-block::before {
   content: "";
   position: absolute;
   left: -6px;
-  top: 6px;
+  top: 12px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--sage);
+}
+
+.drop-zone.drag-over {
+  background: var(--sage-soft);
+  border-color: var(--sage);
 }
 
 .day-head {
@@ -447,10 +477,10 @@ h1, h2, .brand-name {
   color: var(--muted);
   background: var(--surface-soft);
   border-radius: var(--radius-sm);
-  padding: 12px 14px;
+  padding: 14px;
+  border: 1px dashed var(--sage-border);
 }
 
-/* Tarjeta de ítem */
 .item-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -458,6 +488,17 @@ h1, h2, .brand-name {
   padding: 14px 16px;
   display: grid;
   gap: 8px;
+  cursor: grab;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease;
+}
+
+.item-card:active {
+  cursor: grabbing;
+}
+
+.item-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
 }
 
 .item-top {
@@ -469,8 +510,17 @@ h1, h2, .brand-name {
 
 .item-badges {
   display: flex;
+  align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.drag-handle {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  user-select: none;
+  margin-right: 2px;
 }
 
 .badge {
@@ -541,7 +591,21 @@ h1, h2, .brand-name {
   color: var(--text);
 }
 
-/* Modales */
+.members-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.member-pill {
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--sage-soft);
+  color: var(--sage-dark);
+  padding: 4px 10px;
+  border-radius: 99px;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

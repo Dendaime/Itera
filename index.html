@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -17,6 +18,12 @@
         <span class="brand-name">Itera</span>
       </button>
       <div class="topbar-actions" id="topbarActions">
+        <div id="userChip" class="user-chip" hidden>
+          <img id="userAvatar" class="user-avatar" alt="" />
+          <span id="userName"></span>
+          <button type="button" class="icon-btn" id="logoutBtn" title="Cerrar sesión">↪</button>
+        </div>
+        <button type="button" class="btn btn-secondary" id="googleLoginBtn">Entrar con Google</button>
         <button type="button" class="btn btn-ghost" id="inviteHeaderBtn" hidden>Invitar</button>
         <button type="button" class="btn btn-primary" id="newPlanTopBtn">+ Crear nuevo plan</button>
       </div>
@@ -76,7 +83,7 @@
           <button type="submit" class="btn btn-primary" id="addLinkBtn">Agregar con IA</button>
         </div>
         <div class="capture-hint">
-          <span>Detecta automáticamente Reels, TikToks y enlaces de Maps</span>
+          <span>Detecta automáticamente Reels, TikToks, TripAdvisor y enlaces de Maps</span>
           <span class="capture-divider">·</span>
           <select id="captureDaySelect" aria-label="Asignar a día">
             <option value="">Guardar en Ideas sin fecha</option>
@@ -84,11 +91,11 @@
         </div>
       </form>
 
-      <!-- BANDEJA DE IDEAS SIN FECHA -->
-      <div class="inbox-wrap" id="inboxWrap">
+      <!-- BANDEJA DE IDEAS SIN FECHA (DROP ZONE) -->
+      <div class="inbox-wrap drop-zone" id="inboxWrap" data-drop-day="">
         <div class="section-head">
           <h2>Ideas sin fecha <span class="count-pill" id="inboxCount">0</span></h2>
-          <span class="muted">Asignalas a un día para verlas en la línea de tiempo</span>
+          <span class="muted">Arrastrá cualquier tarjeta hacia un día de la línea de tiempo</span>
         </div>
         <div class="inbox-grid" id="inboxGrid"></div>
       </div>
@@ -127,8 +134,8 @@
           </label>
         </div>
         <label>
-          Invitar por correo (opcional, separados por coma)
-          <input type="text" id="planInvitesInput" placeholder="ana@email.com, lucas@email.com" />
+          Invitar por correo de Google (opcional, separados por coma)
+          <input type="text" id="planInvitesInput" placeholder="ana@gmail.com, lucas@gmail.com" />
         </label>
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" data-close="newPlanModal">Cancelar</button>
@@ -142,18 +149,35 @@
   <div class="modal-backdrop" id="inviteModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
       <div class="modal-head">
-        <h2 id="inviteModalTitle">Invitar al plan</h2>
+        <h2 id="inviteModalTitle">Invitar por cuenta de Google</h2>
         <button type="button" class="icon-btn" data-close="inviteModal" aria-label="Cerrar">✕</button>
       </div>
       <p class="muted" style="margin-top:0">
-        Compartí este enlace para que otras personas puedan sumar lugares de Instagram, TikTok o Google Maps.
+        Agregá el correo de Google de quien querés sumar o compartile el enlace del plan.
       </p>
+      <form id="inviteEmailForm" class="copy-row" style="margin-bottom:14px">
+        <input type="email" id="inviteEmailInput" placeholder="amigo@gmail.com" required />
+        <button type="submit" class="btn btn-secondary">Agregar</button>
+      </form>
+      <div id="membersList" class="members-list"></div>
+      <p class="muted" style="margin:14px 0 6px">Enlace directo del plan:</p>
       <div class="copy-row">
         <input type="text" id="inviteLinkInput" readonly />
         <button type="button" class="btn btn-primary" id="copyInviteBtn">Copiar</button>
       </div>
-      <p class="small-note" id="inviteNote">
-        Nota: esta primera versión guarda los datos en tu navegador. En el próximo paso conectamos Supabase para colaboración en tiempo real.
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIGURAR GOOGLE LOGIN -->
+  <div class="modal-backdrop" id="authModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2>Entrar con Google</h2>
+        <button type="button" class="icon-btn" data-close="authModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="googleBtnContainer" style="display:flex;justify-content:center;padding:10px 0"></div>
+      <p class="small-note" id="authSetupNote" hidden>
+        Para activar el botón real de Google, pegá tu <strong>Client ID</strong> en la constante <code>GOOGLE_CLIENT_ID</code> de <code>app.js</code> (o crealo gratis en Google Cloud Console → APIs y servicios → Credenciales → ID de cliente de OAuth).
       </p>
     </div>
   </div>

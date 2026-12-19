@@ -408,8 +408,8 @@ $("newPlanForm").addEventListener("submit", (e) => {
 $("goHomeBtn").addEventListener("click", renderHome);
 $("backToPlansBtn").addEventListener("click", renderHome);
 
-// Captura de links
-$("captureForm").addEventListener("submit", (e) => {
+// Captura de links con IA real (/api/extract)
+$("captureForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const plan = getActivePlan();
   if (!plan) return;
@@ -418,13 +418,54 @@ $("captureForm").addEventListener("submit", (e) => {
   if (!val) return;
 
   const dayVal = $("captureDaySelect").value;
-  const item = buildSimulatedAiItem(val, plan.title, dayVal);
-  plan.items.push(item);
-  savePlans();
+  const btn = $("addLinkBtn");
+  const prevText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Analizando…";
 
-  $("linkInput").value = "";
-  renderPlan();
-  showToast(dayVal ? `Agregado al Día ${dayVal}` : "Agregado a Ideas sin fecha");
+  try {
+    const res = await fetch("/api/extract", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input: val, planTitle: plan.title }),
+    });
+
+    let itemData;
+    if (res.ok) {
+      itemData = await res.json();
+    } else {
+      throw new Error("Fallback local");
+    }
+
+    const item = {
+      id: "item-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+      sourceType: itemData.sourceType || detectSource(val),
+      title: itemData.title || val,
+      category: itemData.category || "Lugar",
+      note: itemData.note || "Agregado al itinerario.",
+      originalUrl: itemData.originalUrl || "",
+      mapsUrl: itemData.mapsUrl,
+      day: dayVal ? Number(dayVal) : null,
+      time: itemData.time || "10:00",
+    };
+
+    plan.items.push(item);
+    savePlans();
+    $("linkInput").value = "";
+    renderPlan();
+    showToast(dayVal ? `Agregado al Día ${dayVal}` : "Agregado a Ideas sin fecha");
+  } catch {
+    // Si estás abriendo local sin Vercel o falla la red, usa el fallback local
+    const item = buildSimulatedAiItem(val, plan.title, dayVal);
+    plan.items.push(item);
+    savePlans();
+    $("linkInput").value = "";
+    renderPlan();
+    showToast("Guardado en modo local (sin conexión a IA)");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = prevText;
+  }
 });
 
 // Agregar día

@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Método no permitido. Usá POST." });
   }
@@ -23,7 +23,6 @@ export default async function handler(req, res) {
     sourceType = "maps";
   }
 
-  // Si es URL, intentamos leer metadatos públicos (Open Graph / título / URL final)
   let resolvedUrl = isUrl ? trimmed : "";
   let pageContext = "";
 
@@ -36,8 +35,7 @@ export default async function handler(req, res) {
         redirect: "follow",
         signal: controller.signal,
         headers: {
-          "User-Agent":
-            "Mozilla/5.0 (compatible; IteraBot/1.0; +https://vercel.com)",
+          "User-Agent": "Mozilla/5.0 (compatible; IteraBot/1.0; +https://vercel.com)",
           Accept: "text/html,application/xhtml+xml",
         },
       });
@@ -66,7 +64,6 @@ export default async function handler(req, res) {
         .filter(Boolean)
         .join("\n");
     } catch {
-      // Si el sitio bloquea el fetch (pasa a veces con Instagram/TikTok), seguimos solo con la URL
       pageContext = "";
     }
   }
@@ -136,4 +133,4 @@ Devolvé EXCLUSIVAMENTE un objeto JSON válido con esta estructura exacta (sin m
       detail: err.message || String(err),
     });
   }
-}
+};

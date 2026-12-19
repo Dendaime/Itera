@@ -13,7 +13,6 @@ function loadPlans() {
   } catch (e) {
     console.warn("No se pudo leer localStorage:", e);
   }
-  // Plan de ejemplo para probar la interfaz desde el primer minuto
   return [
     {
       id: "demo-1",
@@ -82,14 +81,14 @@ function formatDate(iso, offsetDays = 0) {
   });
 }
 
-function showToast(msg) {
+function showToast(msg, ms = 2800) {
   const t = $("toast");
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     t.hidden = true;
-  }, 2400);
+  }, ms);
 }
 
 function detectSource(input) {
@@ -227,7 +226,6 @@ function renderPlan() {
     <span>${plan.members.length} participantes</span>
   `;
 
-  // Opciones del selector de día en la barra de captura
   const captureSelect = $("captureDaySelect");
   const prevCaptureVal = captureSelect.value;
   captureSelect.innerHTML =
@@ -238,13 +236,11 @@ function renderPlan() {
     }).join("");
   captureSelect.value = prevCaptureVal;
 
-  // Bandeja de ideas
   const inboxItems = plan.items.filter((it) => it.day === null);
   $("inboxCount").textContent = inboxItems.length;
   $("inboxWrap").hidden = inboxItems.length === 0;
   $("inboxGrid").innerHTML = inboxItems.map((it) => renderItemCard(it, plan)).join("");
 
-  // Línea de tiempo por días
   const daysHtml = Array.from({ length: plan.daysCount }, (_, i) => {
     const dayNum = i + 1;
     const dayItems = plan.items
@@ -270,7 +266,6 @@ function renderPlan() {
 
   $("timelineDays").innerHTML = daysHtml;
 
-  // Eventos de los ítems
   document.querySelectorAll("[data-move-item]").forEach((sel) => {
     sel.addEventListener("change", () => {
       const item = plan.items.find((x) => x.id === sel.dataset.moveItem);
@@ -343,7 +338,6 @@ function renderItemCard(it, plan) {
   `;
 }
 
-// Modales
 function openModal(id) {
   $(id).hidden = false;
 }
@@ -361,7 +355,6 @@ document.querySelectorAll(".modal-backdrop").forEach((bd) => {
   });
 });
 
-// Botones "Crear nuevo plan"
 ["newPlanTopBtn", "newPlanHeroBtn", "newPlanEmptyBtn"].forEach((id) => {
   $(id).addEventListener("click", () => {
     $("planStartInput").value = getFutureDate(7);
@@ -404,11 +397,10 @@ $("newPlanForm").addEventListener("submit", (e) => {
   showToast("Plan creado");
 });
 
-// Navegación
 $("goHomeBtn").addEventListener("click", renderHome);
 $("backToPlansBtn").addEventListener("click", renderHome);
 
-// Captura de links con IA real (/api/extract)
+// Captura de links con IA real (/api/extract) + diagnóstico claro si falla
 $("captureForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const plan = getActivePlan();
@@ -430,12 +422,14 @@ $("captureForm").addEventListener("submit", async (e) => {
       body: JSON.stringify({ input: val, planTitle: plan.title }),
     });
 
-    let itemData;
-    if (res.ok) {
-      itemData = await res.json();
-    } else {
-      throw new Error("Fallback local");
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      const reason = errBody.error || `HTTP ${res.status}`;
+      console.error("Error /api/extract:", res.status, errBody);
+      throw new Error(reason);
     }
+
+    const itemData = await res.json();
 
     const item = {
       id: "item-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
@@ -454,21 +448,19 @@ $("captureForm").addEventListener("submit", async (e) => {
     $("linkInput").value = "";
     renderPlan();
     showToast(dayVal ? `Agregado al Día ${dayVal}` : "Agregado a Ideas sin fecha");
-  } catch {
-    // Si estás abriendo local sin Vercel o falla la red, usa el fallback local
+  } catch (err) {
     const item = buildSimulatedAiItem(val, plan.title, dayVal);
     plan.items.push(item);
     savePlans();
     $("linkInput").value = "";
     renderPlan();
-    showToast("Guardado en modo local (sin conexión a IA)");
+    showToast(`Modo local: ${err.message || "sin conexión a IA"}`, 5000);
   } finally {
     btn.disabled = false;
     btn.textContent = prevText;
   }
 });
 
-// Agregar día
 $("addDayBtn").addEventListener("click", () => {
   const plan = getActivePlan();
   if (!plan) return;
@@ -478,7 +470,6 @@ $("addDayBtn").addEventListener("click", () => {
   showToast(`Día ${plan.daysCount} agregado`);
 });
 
-// Eliminar plan
 $("deletePlanBtn").addEventListener("click", () => {
   const plan = getActivePlan();
   if (!plan) return;
@@ -488,7 +479,6 @@ $("deletePlanBtn").addEventListener("click", () => {
   showToast("Plan eliminado");
 });
 
-// Invitar
 function openInviteModal() {
   const plan = getActivePlan();
   if (!plan) return;
@@ -511,5 +501,4 @@ $("copyInviteBtn").addEventListener("click", async () => {
   }
 });
 
-// Init
 renderHome();

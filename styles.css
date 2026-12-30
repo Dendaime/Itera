@@ -70,13 +70,7 @@ h1, h2, .brand-name {
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: var(--sage);
-  color: #fff;
-  font-family: "Fraunces", Georgia, serif;
-  font-weight: 700;
-  font-size: 19px;
-  display: grid;
-  place-items: center;
+  display: block;
 }
 
 .brand-name {

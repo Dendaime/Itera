@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Itera">
+  <rect width="64" height="64" rx="18" fill="#6b8e78" />
+  <!-- Minimalist itinerary path connecting two stops, echoing the letter "I" -->
+  <path
+    d="M22 44 C22 33, 42 31, 42 20"
+    fill="none"
+    stroke="#fbf9f5"
+    stroke-width="4.5"
+    stroke-linecap="round"
+  />
+  <!-- Bottom stop (origin) -->
+  <circle cx="22" cy="45" r="5.5" fill="#fbf9f5" />
+  <!-- Top stop (destination) -->
+  <circle cx="42" cy="19" r="5.5" fill="#fbf9f5" />
+  <!-- Small sage core on destination for a pin-like editorial detail -->
+  <circle cx="42" cy="19" r="2.2" fill="#557561" />
+</svg>
